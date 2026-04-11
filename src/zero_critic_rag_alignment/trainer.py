@@ -5,7 +5,7 @@ from scratch, bypassing high-level wrappers. It integrates the policy model, ver
 and custom mathematical operations to update the SLM weights.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import torch
 from torch.optim import AdamW
@@ -53,6 +53,11 @@ class GRPOTrainer:
         self.beta: float = beta
         self.clip_ratio: float = clip_ratio
         self.rollout_group_size: int = rollout_group_size
+
+        # Reference policy must remain fixed and deterministic for a stable KL target.
+        self.reference_policy.eval()
+        for parameter in self.reference_policy.parameters():
+            parameter.requires_grad_(False)
 
         self.optimizer: AdamW = AdamW(self.policy.parameters(), lr=self.learning_rate)
 
@@ -118,7 +123,7 @@ class GRPOTrainer:
             score: float = self.verifier.verify(response, context_text)
             raw_scores.append(score)
 
-        scores_tensor: torch.Tensor = torch.tensor(raw_scores, device=device, dtype=torch.bfloat16)
+        scores_tensor: torch.Tensor = torch.tensor(raw_scores, device=device, dtype=torch.float32)
 
         advantages: torch.Tensor = compute_advantages(scores_tensor)
 
@@ -143,7 +148,7 @@ class GRPOTrainer:
             completion_ref_log_probs, dim=2, index=completion_ids.unsqueeze(2)
         ).squeeze(2)
 
-        completion_mask: torch.Tensor = generated_attention_mask[:, prompt_length:]
+        completion_mask: torch.Tensor = generated_attention_mask[:, prompt_length:].to(token_policy_log_probs.dtype)
 
         log_ratio: torch.Tensor = token_policy_log_probs - token_ref_log_probs.detach()
         ratio: torch.Tensor = torch.exp(log_ratio)
@@ -156,8 +161,9 @@ class GRPOTrainer:
 
         kl_div: torch.Tensor = compute_unbiased_kl_divergence(token_policy_log_probs, token_ref_log_probs)
 
-        masked_pg_loss: torch.Tensor = (pg_loss * completion_mask).sum(dim=1) / completion_mask.sum(dim=1)
-        masked_kl_loss: torch.Tensor = (kl_div * completion_mask).sum(dim=1) / completion_mask.sum(dim=1)
+        token_counts: torch.Tensor = completion_mask.sum(dim=1).clamp_min(1.0)
+        masked_pg_loss: torch.Tensor = (pg_loss * completion_mask).sum(dim=1) / token_counts
+        masked_kl_loss: torch.Tensor = (kl_div * completion_mask).sum(dim=1) / token_counts
 
         total_loss: torch.Tensor = masked_pg_loss.mean() + self.beta * masked_kl_loss.mean()
 

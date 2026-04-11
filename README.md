@@ -67,3 +67,89 @@ To verify that the environment is configured correctly and modules are importing
 ```bash
 uv run pytest tests/
 ```
+
+## Running RL Training
+
+The repository now includes a runnable GRPO entrypoint.
+
+Smallest practical non-finance baseline (default settings):
+
+```bash
+uv run zcrag-train
+```
+
+This uses:
+
+- Model: `HuggingFaceTB/SmolLM2-135M-Instruct`
+- Dataset: `google/boolq` (non-finance)
+- Steps: `50`
+- Max samples: `256`
+
+You can override all values from the CLI:
+
+```bash
+uv run zcrag-train \
+  --model-name HuggingFaceTB/SmolLM2-135M-Instruct \
+  --dataset google/boolq \
+  --dataset-split train \
+  --max-steps 50 \
+  --max-samples 256 \
+  --rollout-group-size 4 \
+  --learning-rate 1e-5 \
+  --beta 0.1 \
+  --clip-ratio 0.2 \
+  --save-dir artifacts/lora-grpo
+```
+
+You can also point `--dataset` to a local JSON/JSONL file.
+
+### Required Dataset Schema
+
+Training data must contain these columns (or mappable equivalents):
+
+- `question`: User question.
+- `context`: Context chunk used for citation verification.
+
+The loader also auto-maps common names such as `passage`, `document`, or `text` into `context`.
+
+For a local JSONL file, each line should look like:
+
+```json
+{"question":"What was 2024 revenue?","context":"Revenue for 2024 was $1.2B. Gross margin improved by 3 points."}
+```
+
+### Notes Before First Run
+
+- Start with a small model and small `--max-steps` to validate your pipeline.
+- The verifier currently gives binary reward (`1.0` or `0.0`) based on strict JSON+citation checks, so reward sparsity is expected.
+- This script saves the LoRA adapter and tokenizer to `--save-dir`.
+
+## Running With Slurm (sbatch)
+
+A ready-to-use Slurm script is provided at `train.sbatch`, based on your A100 template.
+
+Submit directly:
+
+```bash
+sbatch train.sbatch
+```
+
+The script:
+
+- Uses `A100:1` on partition `grete`
+- Creates `slurm_files`, `logs`, `checkpoints`, `mlruns`, and `artifacts`
+- Activates `.venv`
+- Runs `uv run zcrag-train` with the smallest non-finance defaults
+
+## Makefile Shortcuts
+
+Use the included `Makefile` for common workflows:
+
+```bash
+make sync        # install/update dependencies
+make test        # run tests
+make train       # run default training locally
+make train-small # explicit tiny local run
+make sbatch      # submit train.sbatch
+make logs        # list logs/slurm outputs
+```

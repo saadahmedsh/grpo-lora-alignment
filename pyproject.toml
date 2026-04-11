@@ -20,6 +20,9 @@ dependencies = [
 requires = ["uv_build>=0.10.8,<0.11.0"]
 build-backend = "uv_build"
 
+[project.scripts]
+zcrag-train = "zero_critic_rag_alignment.train:main"
+
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",

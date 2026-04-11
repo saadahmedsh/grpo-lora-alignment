@@ -31,12 +31,10 @@ def compute_advantages(scores: torch.Tensor, epsilon: float = 1e-8) -> torch.Ten
 
 def compute_unbiased_kl_divergence(log_probs_policy: torch.Tensor, log_probs_reference: torch.Tensor) -> torch.Tensor:
     """
-    Computes an unbiased estimator of the Kullback-Leibler (KL) divergence.
+    Computes a token-wise unbiased KL estimator used by GRPO-style objectives.
 
-    This calculation is applied token-wise to penalize deviation from a reference model.
-    The unbiased estimator formulation is: exp(ref_log_prob - policy_log_prob) - (ref_log_prob - policy_log_prob) - 1.
-    For simplicity and typical PPO implementations, we use the approx KL: policy_log_prob - ref_log_prob.
-    We will use the standard approx KL: policy_log_prob - log_probs_reference.
+    This estimator matches: exp(ref_log_prob - policy_log_prob)
+    - (ref_log_prob - policy_log_prob) - 1.
 
     Args:
         log_probs_policy: A tensor of log probabilities from the active policy model.
@@ -45,5 +43,6 @@ def compute_unbiased_kl_divergence(log_probs_policy: torch.Tensor, log_probs_ref
     Returns:
         A tensor representing the token-wise unbiased KL divergence penalty.
     """
-    kl_div: torch.Tensor = log_probs_policy - log_probs_reference
+    ref_minus_policy: torch.Tensor = log_probs_reference - log_probs_policy
+    kl_div: torch.Tensor = torch.exp(ref_minus_policy) - ref_minus_policy - 1.0
     return kl_div
