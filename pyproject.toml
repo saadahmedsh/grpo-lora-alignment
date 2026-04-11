@@ -1,0 +1,26 @@
+[project]
+name = "zero-critic-rag-alignment"
+version = "0.1.0"
+description = "Tools for zero-critic RAG alignment."
+readme = "README.md"
+authors = [
+    { name = "google-labs-jules[bot]", email = "161369871+google-labs-jules[bot]@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.13.0",
+    "datasets>=4.8.4",
+    "peft>=0.18.1",
+    "pydantic>=2.12.5",
+    "torch>=2.11.0",
+    "transformers>=5.5.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.10.8,<0.11.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
