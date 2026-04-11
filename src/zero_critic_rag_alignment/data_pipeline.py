@@ -4,7 +4,7 @@ This module provides a loader designed to ingest chunked financial documents and
 format them using a standard RAG prompt template.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from datasets import Dataset
 
