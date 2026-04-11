@@ -5,10 +5,9 @@ from scratch, bypassing high-level wrappers. It integrates the policy model, ver
 and custom mathematical operations to update the SLM weights.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
 import torch
-import torch.nn as nn
 from torch.optim import AdamW
 
 from .math_ops import compute_advantages, compute_unbiased_kl_divergence
