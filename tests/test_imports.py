@@ -11,5 +11,3 @@ def test_imports() -> None:
     import zero_critic_rag_alignment.policy
     import zero_critic_rag_alignment.trainer
     import zero_critic_rag_alignment.verifier
-
-    assert True
