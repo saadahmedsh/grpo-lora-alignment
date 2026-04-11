@@ -19,7 +19,7 @@ Low-Rank Adaptation (LoRA) and a custom implementation of Group Relative Policy 
   - **Rule-Based Verifier (`src/zero_critic_rag_alignment/verifier.py`):** A deterministic Python scoring
     engine validating JSON schema adherence and citation accuracy against provided contexts.
   - **Math Operations (`src/zero_critic_rag_alignment/math_ops.py`):** Provides functions for calculating
-    an unbiased KL-divergence estimator applied to generated tokens, and implements advantage normalization
+    an approximate KL-divergence term applied to generated tokens, and implements advantage normalization
     across rollout groups.
   - **Data Pipeline (`src/zero_critic_rag_alignment/data_pipeline.py`):** Ingests and processes chunked
     financial document data into structured RAG prompt templates.
