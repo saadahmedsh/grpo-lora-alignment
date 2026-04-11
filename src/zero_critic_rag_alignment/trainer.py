@@ -92,8 +92,25 @@ class GRPOTrainer:
         prompt_length: int = input_ids.shape[1]
         completion_ids: torch.Tensor = generated_sequences[:, prompt_length:]
 
-        generated_attention_mask: torch.Tensor = (generated_sequences != self.policy.tokenizer.pad_token_id).long()
+        eos_token_id: Optional[int] = self.policy.tokenizer.eos_token_id
+        if eos_token_id is not None and completion_ids.shape[1] > 0:
+            eos_mask: torch.Tensor = completion_ids.eq(eos_token_id)
+            has_eos: torch.Tensor = eos_mask.any(dim=1, keepdim=True)
+            first_eos_index: torch.Tensor = eos_mask.long().argmax(dim=1, keepdim=True)
+            completion_positions: torch.Tensor = torch.arange(
+                completion_ids.shape[1], device=device
+            ).unsqueeze(0)
+            completion_attention_mask: torch.Tensor = (
+                (completion_positions <= first_eos_index) | (~has_eos)
+            ).long()
+        else:
+            completion_attention_mask = (
+                completion_ids != self.policy.tokenizer.pad_token_id
+            ).long()
 
+        generated_attention_mask: torch.Tensor = torch.cat(
+            [group_attention_mask, completion_attention_mask], dim=1
+        )
         decoded_responses: List[str] = self.policy.tokenizer.batch_decode(completion_ids, skip_special_tokens=True)
 
         raw_scores: List[float] = []
