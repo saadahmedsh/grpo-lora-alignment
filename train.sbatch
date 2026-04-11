@@ -31,6 +31,7 @@ echo "Starting GRPO training at $(date)"
 echo "Running on $(hostname)"
 echo "GPU: $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || echo 'No GPU found')"
 echo "Model: HuggingFaceTB/SmolLM2-135M-Instruct | Dataset: google/boolq | Steps: 50"
+echo "MLflow tracking URI: ${MLFLOW_TRACKING_URI:-local-default}"
 
 uv run zcrag-train \
   --model-name HuggingFaceTB/SmolLM2-135M-Instruct \
@@ -44,6 +45,7 @@ uv run zcrag-train \
   --clip-ratio 0.2 \
   --save-dir artifacts/lora-grpo \
   --log-dir logs \
-  --run-name sbatch-a100
+  --run-name sbatch-a100 \
+  --mlflow-tracking-uri "${MLFLOW_TRACKING_URI:-}"
 
 echo "Training finished at $(date)"

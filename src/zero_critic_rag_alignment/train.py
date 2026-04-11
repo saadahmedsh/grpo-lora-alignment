@@ -6,6 +6,12 @@ import argparse
 import logging
 from pathlib import Path
 from datetime import datetime
+from typing import Any
+
+try:
+    import mlflow
+except ImportError:
+    mlflow = None
 
 from datasets import Dataset, load_dataset
 
@@ -78,6 +84,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--save-dir", default="artifacts/lora-grpo", help="Directory for saving LoRA adapter + tokenizer.")
     parser.add_argument("--log-dir", default="logs", help="Directory for run logs.")
     parser.add_argument("--run-name", default="", help="Optional run name used in log filename.")
+    parser.add_argument("--no-mlflow", action="store_true", help="Disable MLflow tracking.")
+    parser.add_argument("--mlflow-tracking-uri", default="", help="MLflow tracking URI. Uses local ./mlruns if omitted.")
+    parser.add_argument("--mlflow-experiment", default="zero-critic-rag-alignment", help="MLflow experiment name.")
+    parser.add_argument("--mlflow-run-name", default="", help="Optional MLflow run name.")
     return parser.parse_args()
 
 
@@ -101,6 +111,41 @@ def _setup_logging(log_dir: str, run_name: str) -> Path:
     return log_path
 
 
+def _start_mlflow_run(args: argparse.Namespace, dataset_size: int) -> bool:
+    """Initialize MLflow run and log static parameters."""
+    if args.no_mlflow:
+        logging.info("MLflow disabled by --no-mlflow")
+        return False
+
+    if mlflow is None:
+        logging.warning("MLflow is not available. Install dependencies or run with --no-mlflow.")
+        return False
+
+    if args.mlflow_tracking_uri:
+        mlflow.set_tracking_uri(args.mlflow_tracking_uri)
+
+    mlflow.set_experiment(args.mlflow_experiment)
+    run_name = args.mlflow_run_name or args.run_name or None
+    mlflow.start_run(run_name=run_name)
+
+    params: dict[str, Any] = {
+        "model_name": args.model_name,
+        "dataset": args.dataset,
+        "dataset_split": args.dataset_split,
+        "dataset_size": dataset_size,
+        "max_steps": args.max_steps,
+        "max_samples": args.max_samples,
+        "rollout_group_size": args.rollout_group_size,
+        "learning_rate": args.learning_rate,
+        "beta": args.beta,
+        "clip_ratio": args.clip_ratio,
+        "save_dir": args.save_dir,
+    }
+    mlflow.log_params(params)
+    logging.info("MLflow run started (experiment=%s)", args.mlflow_experiment)
+    return True
+
+
 def main() -> None:
     args = parse_args()
     log_path = _setup_logging(args.log_dir, args.run_name)
@@ -111,7 +156,9 @@ def main() -> None:
     dataset = _load_training_dataset(args.dataset, args.dataset_split)
     if args.max_samples > 0 and len(dataset) > args.max_samples:
         dataset = dataset.select(range(args.max_samples))
-    logging.info("Loaded dataset with %d samples", len(dataset))
+    dataset_size = len(dataset)
+    logging.info("Loaded dataset with %d samples", dataset_size)
+    mlflow_enabled = _start_mlflow_run(args, dataset_size)
     formatted_dataset = DataPipeline(dataset).prepare_dataset()
 
     policy = PolicyModel(model_name_or_path=args.model_name)
@@ -128,21 +175,33 @@ def main() -> None:
         rollout_group_size=args.rollout_group_size,
     )
 
-    dataset_size = len(formatted_dataset)
-    if dataset_size == 0:
+    prepared_dataset_size = len(formatted_dataset)
+    if prepared_dataset_size == 0:
         raise ValueError("Dataset is empty.")
 
-    for step in range(args.max_steps):
-        row = formatted_dataset[step % dataset_size]
-        loss = trainer.train_step(prompt_text=row["prompt"], context_text=row["context"])
-        if step % args.log_every == 0:
-            logging.info("step=%d loss=%.6f", step, loss)
+    try:
+        for step in range(args.max_steps):
+            row = formatted_dataset[step % prepared_dataset_size]
+            loss = trainer.train_step(prompt_text=row["prompt"], context_text=row["context"])
+            if step % args.log_every == 0:
+                logging.info("step=%d loss=%.6f", step, loss)
+                if mlflow_enabled:
+                    mlflow.log_metric("loss", loss, step=step)
 
-    save_dir = Path(args.save_dir)
-    save_dir.mkdir(parents=True, exist_ok=True)
-    policy.model.save_pretrained(save_dir)
-    policy.tokenizer.save_pretrained(save_dir)
-    logging.info("Saved adapter and tokenizer to: %s", save_dir)
+        save_dir = Path(args.save_dir)
+        save_dir.mkdir(parents=True, exist_ok=True)
+        policy.model.save_pretrained(save_dir)
+        policy.tokenizer.save_pretrained(save_dir)
+        logging.info("Saved adapter and tokenizer to: %s", save_dir)
+
+        if mlflow_enabled:
+            mlflow.log_artifacts(str(save_dir), artifact_path="model")
+            mlflow.log_artifact(str(log_path), artifact_path="logs")
+    finally:
+        if mlflow_enabled:
+            mlflow.end_run()
+            logging.info("MLflow run ended")
+
     logging.info("Training completed")
 
 

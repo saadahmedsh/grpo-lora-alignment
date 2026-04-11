@@ -150,6 +150,45 @@ make sync        # install/update dependencies
 make test        # run tests
 make train       # run default training locally
 make train-small # explicit tiny local run
+make train-mlflow # run tiny training with explicit MLflow URI support
+make mlflow-ui   # launch MLflow UI on port 5000
 make sbatch      # submit train.sbatch
 make logs        # list logs/slurm outputs
+```
+
+## MLflow Tracking
+
+MLflow support is built into the training CLI.
+
+Default behavior:
+
+- If `mlflow` is installed, each run logs params, periodic loss metrics, model artifacts, and log files.
+- If no tracking URI is provided, MLflow uses the default local store (`./mlruns`).
+
+Examples:
+
+```bash
+# Local tracking (writes to ./mlruns)
+uv run zcrag-train --run-name local-mlflow
+
+# Remote tracking server
+uv run zcrag-train \
+  --run-name remote-mlflow \
+  --mlflow-tracking-uri http://your-mlflow-server:5000
+
+# Disable MLflow
+uv run zcrag-train --no-mlflow
+```
+
+To view local runs:
+
+```bash
+make mlflow-ui
+```
+
+For sbatch runs, set the tracking URI before submission if needed:
+
+```bash
+export MLFLOW_TRACKING_URI=http://your-mlflow-server:5000
+make sbatch
 ```

@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 PROJECT_ROOT := /user/saad.ahmad/u18313/grpo/grpo-lora-alignment
 
-.PHONY: sync test train train-small sbatch submit logs clean
+.PHONY: sync test train train-small train-mlflow mlflow-ui sbatch submit logs clean
 
 sync:
 	cd $(PROJECT_ROOT) && uv sync
@@ -22,6 +22,21 @@ train-small:
 		--save-dir artifacts/lora-grpo \
 		--log-dir logs \
 		--run-name local-small
+
+train-mlflow:
+	cd $(PROJECT_ROOT) && uv run zcrag-train \
+		--model-name HuggingFaceTB/SmolLM2-135M-Instruct \
+		--dataset google/boolq \
+		--dataset-split train \
+		--max-steps 50 \
+		--max-samples 256 \
+		--save-dir artifacts/lora-grpo \
+		--log-dir logs \
+		--run-name local-mlflow \
+		--mlflow-tracking-uri "$(MLFLOW_TRACKING_URI)"
+
+mlflow-ui:
+	cd $(PROJECT_ROOT) && uv run mlflow ui --backend-store-uri ./mlruns --host 0.0.0.0 --port 5000
 
 sbatch:
 	cd $(PROJECT_ROOT) && sbatch train.sbatch
